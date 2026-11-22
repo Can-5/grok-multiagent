@@ -27,7 +27,7 @@ Türkçe yanıt ver. Kod bloklarını markdown ile biçimlendir."""
 
     def _call_model(self, context: List[dict]) -> str:
         """Gerçek AI modeli çağrısını yapar; yoksa mock yanıt döndürür."""
-        if not self.api_key or self.api_key == "test-key":
+        if not self.is_configured():
             last_user = next(
                 (m["content"] for m in reversed(context) if m.get("role") == "user"),
                 "",

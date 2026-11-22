@@ -39,3 +39,15 @@ def test_base_agent_run_raises_not_implemented():
         assert False, "NotImplementedError bekleniyordu"
     except NotImplementedError:
         pass
+
+
+def test_base_agent_is_configured():
+    """is_configured() gerçek API anahtarı için True, mock için False döndürmeli."""
+    agent_real = BaseAgent(provider="openai", model="gpt-4", api_key="sk-real-key")
+    assert agent_real.is_configured() is True
+
+    agent_mock = BaseAgent(provider="test", model="m", api_key="test-key")
+    assert agent_mock.is_configured() is False
+
+    agent_empty = BaseAgent(provider="test", model="m", api_key="")
+    assert agent_empty.is_configured() is False

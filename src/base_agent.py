@@ -33,3 +33,7 @@ class BaseAgent:
         raise NotImplementedError(
             f"{type(self).__name__}.run() implement edilmemiş"
         )
+
+    def is_configured(self) -> bool:
+        """API anahtarı yapılandırılmış mı?"""
+        return bool(self.api_key and self.api_key not in ("", "mock-key", "test-key"))

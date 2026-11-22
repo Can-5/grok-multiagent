@@ -89,6 +89,19 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail="Mesaj boş olamaz.")
 
         agent_name = req.agent_name or "supervisor"
+
+        # Süpervizör otomatik yönlendirme yapıyorsa, önce rotayı belirle
+        if agent_name == "supervisor":
+            sup = registry.get("supervisor")
+            routed_name, reasoning = sup.route(req.message.strip(), dict())
+            # Yönlendirilen ajan kayıtlıysa onu kullan, değilse süpervizör yanıtını ver
+            target = registry.get(routed_name)
+            if target is not None:
+                reply = target.run(req.message.strip(), [])
+                return ChatResponse(reply=reply, agent_used=routed_name)
+            # Kayıtlı değilse süpervizör yönlendirme yanıtı
+            return ChatResponse(reply=reasoning, agent_used="supervisor")
+
         agent = registry.get(agent_name)
         if agent is None:
             raise HTTPException(
