@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Grok Multi-Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>🤖 Grok Multi-Agent</h1>
+      <div class="status" id="status">Bağlantı bekleniyor...</div>
+    </header>
+
+    <div class="main">
+      <!-- Kenar çubuk: ajan listesi -->
+      <aside class="sidebar">
+        <h3>Ajanlar</h3>
+        <div class="agent-list" id="agentList">
+          <div class="agent-item loading">Yükleniyor...</div>
+        </div>
+        <div class="sidebar-actions">
+          <button id="btnNewAgent" class="btn-primary">+ Yeni Ajan Oluştur</button>
+        </div>
+      </aside>
+
+      <!-- Sohbet alanı -->
+      <section class="chat">
+        <div class="chat-header">
+          <span class="selected-agent" id="selectedAgent">Süpervizör (oto-yönlendirme)</span>
+        </div>
+        <div class="messages" id="messages"></div>
+        <form class="chat-form" id="chatForm">
+          <input type="text" id="messageInput" placeholder="Mesajınızı yazın..." autocomplete="off" />
+          <button type="submit" class="btn-send">Gönder</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Özelajan oluşturma modal -->
+    <dialog id="newAgentDialog">
+      <form class="modal-form" id="newAgentForm">
+        <h3>Yeni Ajan Oluştur</h3>
+        <div class="form-group">
+          <label>Ajan İsmi</label>
+          <input type="text" name="name" placeholder="örn. Kod Asistanı" required />
+        </div>
+        <div class="form-group">
+          <label>Rol</label>
+          <input type="text" name="role" placeholder="örn. Yazılım Geliştirici" required />
+        </div>
+        <div class="form-group">
+          <label>Amaç</label>
+          <input type="text" name="purpose" placeholder="örn. Kod yazmak ve hata ayıklamak" required />
+        </div>
+        <div class="form-group">
+          <label>Sistem Talimatı</label>
+          <textarea name="system_prompt" rows="4" placeholder="Sen nasıl bir asistanısın?" required></textarea>
+        </div>
+        <div class="form-group">
+          <label>AI Sağlayıcı</label>
+          <select name="provider">
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="grok">Grok</option>
+            <option value="local">Yerel Model</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Model</label>
+          <input type="text" name="model" placeholder="örn. gpt-4" />
+        </div>
+        <div class="form-group">
+          <label>API Anahtarı</label>
+          <input type="password" name="api_key" placeholder="API anahtarınız" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="btnCancel">İptal</button>
+          <button type="submit" class="btn-primary">Oluştur</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
