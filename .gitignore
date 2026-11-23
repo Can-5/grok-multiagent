@@ -21,6 +21,7 @@ dist-info/
 # Tauri / Rust
 target/
 /src-tauri/target
+/src-tauri/gen/
 Cargo.lock
 *.rs.bak
 

@@ -1,13 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use tauri::command;
-use tokio::sync::Mutex;
 
 const PYTHON_BACKEND_URL: &str = "http://127.0.0.1:8000";
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct AgentInfo {
     name: String,
     agent_type: String,
@@ -19,7 +17,7 @@ struct ChatRequest {
     agent_name: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct ChatResponse {
     reply: String,
     agent_used: String,
