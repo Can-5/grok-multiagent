@@ -18,7 +18,7 @@ def test_e2e_chat_supervisor_routes_to_code():
     assert resp.status_code == 200
     data = resp.json()
     assert "reply" in data
-    assert data["agent_used"] == "supervisor"
+    assert data["agent_used"] == "code"
 
 
 def test_e2e_chat_direct_to_code_agent():

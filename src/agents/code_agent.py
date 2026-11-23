@@ -26,16 +26,5 @@ Türkçe yanıt ver. Kod bloklarını markdown ile biçimlendir."""
         return self._call_model(full_context)
 
     def _call_model(self, context: List[dict]) -> str:
-        """Gerçek AI modeli çağrısını yapar; yoksa mock yanıt döndürür."""
-        if not self.is_configured():
-            last_user = next(
-                (m["content"] for m in reversed(context) if m.get("role") == "user"),
-                "",
-            )
-            return (
-                f"[CodeAgent - mock] '{last_user}' isteği için kod önerisi:\n\n"
-                "```python\n# Kodunuz burada oluşturulacak\nprint('Merhaba Dünya')\n```\n\n"
-                "Gerçek AI modeli bağlantısı için API anahtarı yapılandırın."
-            )
-        # Gerçek model çağrısı buraya gelecek (OpenAI/Anthropic/Grok)
-        raise NotImplementedError("Gerçek model enteşkasyonu henüz eklenmedi")
+        """Gerçek AI modeli çağrısını BaseAgent üzerinden LLMClient ile yapar."""
+        return super()._call_model(context)

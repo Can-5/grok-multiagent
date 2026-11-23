@@ -26,17 +26,5 @@ Türkçe yanıt ver. Yazı akıcı ve düzenli olmalı."""
         return self._call_model(full_context)
 
     def _call_model(self, context: List[dict]) -> str:
-        """Gerçek AI modeli çağrısını yapar; yoksa mock yanıt döndürür."""
-        if not self.is_configured():
-            last_user = next(
-                (m["content"] for m in reversed(context) if m.get("role") == "user"),
-                "",
-            )
-            return (
-                f"[WriterAgent - mock] '{last_user}' konusunda içerik önerisi:\n\n"
-                "Başlık: Bu konuda kapsamlı bir inceleme\n\n"
-                "Giriş: Bu makalede konunun temel yönleri ele alınacaktır.\n\n"
-                "Sonuç: Konunun önemi ve geleceği hakkında değerlendirme.\n\n"
-                "Gerçek AI modeli bağlantısı için API anahtarı yapılandırın."
-            )
-        raise NotImplementedError("Gerçek model entegrasyonu henüz eklenmedi")
+        """Gerçek AI modeli çağrısını BaseAgent üzerinden LLMClient ile yapar."""
+        return super()._call_model(context)

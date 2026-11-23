@@ -26,17 +26,5 @@ Türkçe yanıt ver. Analizleri net ve veri odaklı tut."""
         return self._call_model(full_context)
 
     def _call_model(self, context: List[dict]) -> str:
-        """Gerçek AI modeli çağrısını yapar; yoksa mock yanıt döndürür."""
-        if not self.is_configured():
-            last_user = next(
-                (m["content"] for m in reversed(context) if m.get("role") == "user"),
-                "",
-            )
-            return (
-                f"[AnalystAgent - mock] '{last_user}' analizi:\n\n"
-                "- Ana bulgu: Veriler incelenerek önemli desenler tespit edildi.\n"
-                "- Değerlendirme: Çeşitli faktörler değerlendirildi.\n"
-                "- Öneri: İleri adım olarak daha fazla veri toplanmalıdır.\n\n"
-                "Gerçek AI modeli bağlantısı için API anahtarı yapılandırın."
-            )
-        raise NotImplementedError("Gerçek model entegrasyonu henüz eklenmedi")
+        """Gerçek AI modeli çağrısını BaseAgent üzerinden LLMClient ile yapar."""
+        return super()._call_model(context)
