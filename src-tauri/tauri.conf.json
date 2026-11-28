@@ -3,9 +3,6 @@
   "productName": "Grok Multi-Agent",
   "version": "1.0.0",
   "identifier": "com.grok.multiagent",
-  "build": {
-    "frontend-dist": "../frontend"
-  },
   "app": {
     "windows": [
       {
@@ -14,7 +11,8 @@
         "height": 700,
         "resizable": true,
         "fullscreen": false,
-        "maximizable": true
+        "maximizable": true,
+        "url": "../frontend/index.html"
       }
     ],
     "security": {
