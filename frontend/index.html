@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grok Multi-Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar: sohbet geçmişi -->
+    <aside class="sidebar">
+      <div class="sidebar-header"><span class="dot"></span>Grok Multi-Agent</div>
+      <ul class="sessions">
+        <li class="session-list" id="sessionList"></li>
+      </ul>
+      <div class="sidebar-footer">
+        <button class="btn-new" id="btnNewChat">Yeni sohbet</button>
+      </div>
+    </aside>
+
+    <!-- Main: sohbet -->
+    <main class="main">
+      <header class="topbar">
+        <div class="agent-picker">
+          <label for="agentSelect">Ajan</label>
+          <select id="agentSelect"></select>
+        </div>
+        <div class="window-actions">
+          <button class="icon-btn" id="btnNewWindow" title="Seçili ajanı yeni pencerede aç">
+            <span>🪟</span> Yeni pencerede aç
+          </button>
+          <button class="icon-btn primary" id="btnRefresh" title="Ajanları yenile">
+            <span>🔄</span> Yenile
+          </button>
+        </div>
+      </header>
+
+      <div class="file-notice show" id="fileNotice"></div>
+
+      <div class="messages" id="messages">
+        <div class="empty">Bir ajan seçin ve sohbeti başlatın.</div>
+      </div>
+
+      <div class="input-area">
+        <div class="row-files">
+          <label>Dosya:</label>
+          <input type="file" id="fileInput" />
+          <span id="fileName" style="color:#6e6e73;"></span>
+        </div>
+        <div class="row-send">
+          <textarea id="msgInput" placeholder="Mesajınızı yazın..."></textarea>
+          <button class="btn-send" id="btnSend">Gönder</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from 'https://esm.sh/@tauri-apps/api/core';
+
+    /* ---------- Durum ---------- */
+    const app = document.getElementById('app');
+    const agentSelect = document.getElementById('agentSelect');
+    const messagesEl = document.getElementById('messages');
+    const msgInput = document.getElementById('msgInput');
+    const btnSend = document.getElementById('btnSend');
+    const btnNewChat = document.getElementById('btnNewChat');
+    const btnNewWindow = document.getElementById('btnNewWindow');
+    const btnRefresh = document.getElementById('btnRefresh');
+    const sessionList = document.getElementById('sessionList');
+    const fileInput = document.getElementById('fileInput');
+    const fileNameEl = document.getElementById('fileName');
+    const fileNotice = document.getElementById('fileNotice');
+
+    let BASE_URL = '';
+    let currentSessionId = null;
+    let currentAgent = 'supervisor';
+    let agents = [];
+    let chosenFile = null;
+
+    /* ---------- Tauri / backend ---------- */
+    async function init() {
+      try {
+        const port = await invoke('get_backend_port');
+        BASE_URL = `http://127.0.0.1:${port}`;
+      } catch (e) {
+        // Fallback: sabit port (Tauri başlatılamadıysa geliştirme için)
+        BASE_URL = 'http://127.0.0.1:18765';
+        console.warn('Backend portu alınamadı, varsayılan kullanılıyor:', e);
+      }
+      await loadAgents();
+      // URL ?agent= parametresi varsa o ajanı seç
+      const params = new URLSearchParams(location.search);
+      if (params.get('agent')) {
+        const name = params.get('agent');
+        const opt = Array.from(agentSelect.options).find(o => o.value === name);
+        if (opt) { agentSelect.value = name; currentAgent = name; }
+      }
+      newSession();
+      renderSessions();
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`${BASE_URL}${path}`, {
+        headers: { 'Accept': 'application/json', ...opts.headers },
+        ...opts,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`${res.status} ${text}`);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    /* ---------- Ajanlar ---------- */
+    async function loadAgents() {
+      try {
+        agents = await api('/agents');
+        agentSelect.innerHTML = '';
+        for (const a of agents) {
+          const o = document.createElement('option');
+          o.value = a.name;
+          o.textContent = a.name + (a.configured ? '' : '  (mock)');
+          agentSelect.appendChild(o);
+        }
+        if (agents.length && !agentSelect.value) {
+          agentSelect.value = agents[0].name;
+          currentAgent = agents[0].name;
+        }
+      } catch (e) {
+        showNotice('Ajanlar yüklenemedi: ' + e.message, true);
+        console.error(e);
+      }
+    }
+
+    agentSelect.addEventListener('change', () => {
+      currentAgent = agentSelect.value;
+      // Seçili ajanı temsil eden boş (yeni) sohbete geç
+      newSession();
+    });
+
+    /* ---------- Oturumlar ---------- */
+    async function newSession() {
+      currentSessionId = null;
+      messagesEl.innerHTML = '';
+      renderEmpty();
+      updateSessionListUI();
+      fileInput.value = '';
+      chosenFile = null;
+      fileNameEl.textContent = '';
+    }
+
+    async function renderSessions() {
+      try {
+        const ids = await api('/chat/sessions');
+        sessionList.innerHTML = '';
+        for (const id of ids) {
+          const li = document.createElement('li');
+          li.className = 'session-item' + (id === currentSessionId ? ' active' : '');
+          li.textContent = 'Oturum ' + id.slice(0, 8);
+          li.title = id;
+          li.onclick = () => loadSession(id);
+          sessionList.appendChild(li);
+        }
+      } catch (e) {
+        console.error('Oturum listesi alınamadı:', e);
+      }
+    }
+
+    async function loadSession(id) {
+      currentSessionId = id;
+      try {
+        const history = await api(`/chat/history/${id}`);
+        messagesEl.innerHTML = '';
+        if (!history || history.length === 0) {
+          renderEmpty();
+        } else {
+          for (const m of history) {
+            appendMessage(m.role, m.content, m.agent || null);
+          }
+        }
+        updateSessionListUI();
+        scrollBottom();
+      } catch (e) {
+        showNotice('Geçmiş yüklenemedi: ' + e.message, true);
+      }
+    }
+
+    function updateSessionListUI() {
+      for (const li of sessionList.querySelectorAll('.session-item')) {
+        li.classList.toggle('active', li.title === currentSessionId);
+      }
+    }
+
+    /* ---------- Mesaj ---------- */
+    function renderEmpty() {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = 'Bir mesaj göndererek sohbeti başlatın.';
+      messagesEl.appendChild(div);
+    }
+
+    function appendMessage(role, text, agentName) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'msg ' + role;
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = text;
+      wrapper.appendChild(bubble);
+      if (role === 'assistant' && agentName) {
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = 'Ajan: ' + agentName;
+        wrapper.appendChild(meta);
+      } else if (role === 'user') {
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = 'Siz';
+        wrapper.appendChild(meta);
+      }
+      messagesEl.appendChild(wrapper);
+      scrollBottom();
+      return wrapper;
+    }
+
+    function scrollBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+    function showNotice(text, isError = false) {
+      fileNotice.className = 'file-notice show';
+      fileNotice.style.background = isError ? '#ffe6e6' : '#fff3cd';
+      fileNotice.style.borderColor = isError ? '#ffb3b3' : '#ffe08a';
+      fileNotice.style.color = isError ? '#852b2b' : '#856404';
+      fileNotice.textContent = text;
+    }
+
+    async function sendMessage() {
+      const text = msgInput.value.trim();
+      if (!text) return;
+      if (!currentAgent) {
+        showNotice('Lütfen bir ajan seçin.', true); return;
+      }
+      btnSend.disabled = true;
+      msgInput.disabled = true;
+
+      // Kullanıcı mesajını hemen göster (optimistik)
+      appendMessage('user', text);
+      msgInput.value = '';
+      msgInput.style.height = 'auto';
+
+      const payload = { message: text, agent_name: currentAgent, session_id: currentSessionId };
+      try {
+        const data = await api('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        currentSessionId = data.session_id;
+        appendMessage('assistant', data.response, data.agent_used || currentAgent);
+        renderSessions();
+      } catch (e) {
+        showNotice('Gönderilemedi: ' + e.message, true);
+        // optimistik kullanıcı mesajını geri almak zorunda değil (sunucu tarafında kaydedilmedi)
+      } finally {
+        btnSend.disabled = false;
+        msgInput.disabled = false;
+        msgInput.focus();
+      }
+    }
+
+    btnSend.addEventListener('click', sendMessage);
+    msgInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+    msgInput.addEventListener('input', () => {
+      msgInput.style.height = 'auto';
+      msgInput.style.height = Math.min(msgInput.scrollHeight, 96) + 'px';
+    });
+
+    /* ---------- Dosya ---------- */
+    fileInput.addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      if (!f) { chosenFile = null; fileNameEl.textContent = ''; return; }
+      chosenFile = f;
+      fileNameEl.textContent = f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB)';
+    });
+
+    async function uploadFile() {
+      if (!chosenFile) { showNotice('Önce bir dosya seçin.', true); return; }
+      const fd = new FormData();
+      fd.append('file', chosenFile);
+      if (currentSessionId) fd.append('session_id', currentSessionId);
+      try {
+        const data = await api('/upload', { method: 'POST', body: fd });
+        const summary = data.analysis || 'Dosya yüklendi.';
+        appendMessage('user', '[Dosya yüklendi: ' + (data.filename || chosenFile.name) + ']\n' + summary);
+        if (data.session_id) currentSessionId = data.session_id;
+        renderSessions();
+        fileInput.value = ''; chosenFile = null; fileNameEl.textContent = '';
+        showNotice('Dosya analiz edildi ve sohbete eklendi.');
+      } catch (e) {
+        showNotice('Yükleme başarısız: ' + e.message, true);
+      }
+    }
+
+    /* ---------- Yeni pencere (Tauri) ---------- */
+    btnNewWindow.addEventListener('click', async () => {
+      try {
+        await invoke('open_agent_window', { agentName: currentAgent || agentSelect.value });
+      } catch (e) {
+        showNotice('Pencere açılamadı: ' + e.message, true);
+        console.error(e);
+      }
+    });
+
+    btnRefresh.addEventListener('click', loadAgents);
+    btnNewChat.addEventListener('click', newSession);
+
+    /* Dosya seçildiğinde otomatik upload (opsiyonel: butonla yapmak isterseniz aşağıdaki satırı yorumdan çıkarın) */
+    /*
+    fileInput.addEventListener('change', uploadFile);
+    */
+
+    init();
+  </script>
+</body>
+</html>

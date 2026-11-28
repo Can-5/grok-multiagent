@@ -1,0 +1,68 @@
+{
+  "4f33989c-ab9f-4c18-bc53-9337bcc1f672": [
+    {
+      "role": "user",
+      "content": "bu kodu debug et"
+    },
+    {
+      "role": "assistant",
+      "content": "[Yönlendirme: code] İsteğiniz code uzman ajenasına iletildi.",
+      "agent": "supervisor"
+    }
+  ],
+  "bc472bef-153c-4f36-a84e-9554206de601": [
+    {
+      "role": "user",
+      "content": "merhaba"
+    },
+    {
+      "role": "assistant",
+      "content": "[Mock - code] 'merhaba...' alındı. Sen bir kodlama uzmanısın. Kullanıcının ... çerçevesinde örnek yanıt.",
+      "agent": "code"
+    }
+  ],
+  "d6e26e75-931e-4a18-b640-92246bbce274": [
+    {
+      "role": "user",
+      "content": "merhaba"
+    },
+    {
+      "role": "assistant",
+      "content": "[Mock - code] 'merhaba...' alındı. Sen bir kodlama uzmanısın. Kullanıcının ... çerçevesinde örnek yanıt.",
+      "agent": "code"
+    }
+  ],
+  "243e3fe0-1c3a-47f8-8628-244d34f73058": [
+    {
+      "role": "user",
+      "content": "bu kodu debug et"
+    },
+    {
+      "role": "assistant",
+      "content": "[Yönlendirme: code] İsteğiniz code uzman ajenasına iletildi.",
+      "agent": "supervisor"
+    }
+  ],
+  "36a149b6-c15f-4bdd-b24a-83bcec3541f3": [
+    {
+      "role": "user",
+      "content": "merhaba"
+    },
+    {
+      "role": "assistant",
+      "content": "[Mock - code] 'merhaba...' alındı. Sen bir kodlama uzmanısın. Kullanıcının ... çerçevesinde örnek yanıt.",
+      "agent": "code"
+    }
+  ],
+  "59f39250-6517-4467-b3bf-11f9b3659278": [
+    {
+      "role": "user",
+      "content": "merhaba"
+    },
+    {
+      "role": "assistant",
+      "content": "[Mock - code] 'merhaba...' alındı. Sen bir kodlama uzmanısın. Kullanıcının ... çerçevesinde örnek yanıt.",
+      "agent": "code"
+    }
+  ]
+}
