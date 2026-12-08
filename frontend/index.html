@@ -23,6 +23,19 @@
         <div class="sidebar-actions">
           <button id="btnNewAgent" class="btn-primary">+ Yeni Ajan Oluştur</button>
         </div>
+
+        <section class="chat-history" aria-label="Sohbet geçmişi">
+          <div class="history-header">
+            <h3>Sohbetler</h3>
+            <button id="btnNewSession" class="btn-icon" title="Yeni sohbet" type="button">＋</button>
+          </div>
+          <input id="sessionSearch" type="search" placeholder="Sohbetlerde ara..." autocomplete="off" />
+          <div class="session-list" id="sessionList"></div>
+          <div class="history-actions">
+            <button id="btnExportSession" class="btn-secondary" type="button" disabled>Dışa aktar</button>
+            <button id="btnDeleteSession" class="btn-secondary danger" type="button" disabled>Sil</button>
+          </div>
+        </section>
       </aside>
 
       <!-- Sohbet alanı -->
