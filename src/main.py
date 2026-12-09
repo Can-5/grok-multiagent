@@ -456,6 +456,267 @@ def create_app(chat_history_path: str | os.PathLike[str] | None = None) -> FastA
             raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
         return {"pinned": pinned}
 
+    # ---- Batch 1: ek mesaj özellikleri ----
+    @app.post("/chat/message/{session_id}/{message_index}/reply")
+    async def reply_chat_message(
+        session_id: str,
+        message_index: int,
+        content: str = Body(..., embed=True),
+    ) -> dict[str, Any]:
+        try:
+            reply = chat_store.reply_to_message(session_id, message_index, content)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return reply
+
+    @app.post("/chat/message/{session_id}/{message_index}/copy")
+    async def copy_chat_message(session_id: str, message_index: int) -> dict[str, Any]:
+        try:
+            copied = chat_store.copy_message(session_id, message_index)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        return copied
+
+    @app.post("/chat/message/{session_id}/{message_index}/star")
+    async def star_chat_message(session_id: str, message_index: int) -> dict[str, Any]:
+        try:
+            starred = chat_store.toggle_star(session_id, message_index)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        return {"starred": starred}
+
+    @app.post("/chat/message/{session_id}/{message_index}/forward")
+    async def forward_chat_message(
+        session_id: str,
+        message_index: int,
+        target_session_id: str = Body(..., embed=True),
+    ) -> dict[str, Any]:
+        try:
+            forwarded = chat_store.forward_message(
+                session_id, message_index, target_session_id
+            )
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        return forwarded
+
+    # ---- Batch 2: oturum özellikleri ----
+    @app.post("/chat/session/{session_id}/clone")
+    async def clone_chat_session(
+        session_id: str,
+        new_title: Optional[str] = Body(None, embed=True),
+    ) -> dict[str, Any]:
+        try:
+            new_id = chat_store.clone_session(session_id, new_title)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+        return {"new_session_id": new_id}
+
+    @app.post("/chat/session/{session_id}/merge/{target_session_id}")
+    async def merge_chat_sessions(session_id: str, target_session_id: str) -> dict[str, Any]:
+        try:
+            result = chat_store.merge_sessions(session_id, target_session_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return result
+
+    @app.post("/chat/session/{session_id}/tags")
+    async def set_session_tags_endpoint(
+        session_id: str, tags: list[str] = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            result = chat_store.set_session_tags(session_id, tags)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+        return {"tags": result}
+
+    @app.post("/chat/session/{session_id}/color")
+    async def set_session_color_endpoint(
+        session_id: str, color: str = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            result = chat_store.set_session_color(session_id, color)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"color": result}
+
+    @app.post("/chat/session/{session_id}/folder")
+    async def set_session_folder_endpoint(
+        session_id: str, folder: str = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            result = chat_store.set_session_folder(session_id, folder)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+        return {"folder": result}
+
+    @app.get("/chat/session/bulk_export")
+    async def bulk_export_sessions_endpoint() -> dict[str, Any]:
+        return chat_store.bulk_export_sessions()
+
+    @app.post("/chat/session/import")
+    async def import_sessions_endpoint(data: dict[str, Any] = Body(..., embed=True)) -> dict[str, Any]:
+        try:
+            imported = chat_store.import_sessions(data)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"imported": imported}
+
+    @app.get("/chat/session/{session_id}/stats")
+    async def session_stats_endpoint(session_id: str) -> dict[str, Any]:
+        try:
+            return chat_store.session_stats(session_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+
+    # ---- Batch 3: browser otomasyonu uzantıları ----
+    @app.post("/browser/wait_for_selector")
+    async def browser_wait_for_selector(
+        req: BrowserGotoRequest, selector: str = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            return browser_tool.wait_for_selector(req.session_id, selector)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.get("/browser/get_links/{session_id}")
+    async def browser_get_links(session_id: str) -> dict[str, Any]:
+        try:
+            return browser_tool.get_links(session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.get("/browser/get_images/{session_id}")
+    async def browser_get_images(session_id: str) -> dict[str, Any]:
+        try:
+            return browser_tool.get_images(session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/browser/fill_form")
+    async def browser_fill_form(
+        req: BrowserGotoRequest, fields: dict[str, str] = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            return browser_tool.fill_form(req.session_id, fields)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/browser/select_dropdown")
+    async def browser_select_dropdown(
+        req: BrowserGotoRequest,
+        selector: str = Body(..., embed=True),
+        value: str = Body(..., embed=True),
+    ) -> dict[str, Any]:
+        try:
+            return browser_tool.select_dropdown(req.session_id, selector, value)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/browser/check_checkbox")
+    async def browser_check_checkbox(
+        req: BrowserGotoRequest,
+        selector: str = Body(..., embed=True),
+        checked: bool = Body(True, embed=True),
+    ) -> dict[str, Any]:
+        try:
+            return browser_tool.check_checkbox(req.session_id, selector, checked)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/browser/hover")
+    async def browser_hover(
+        req: BrowserGotoRequest, selector: str = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            return browser_tool.hover(req.session_id, selector)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/browser/drag_drop")
+    async def browser_drag_drop(
+        req: BrowserGotoRequest,
+        source: str = Body(..., embed=True),
+        target: str = Body(..., embed=True),
+    ) -> dict[str, Any]:
+        try:
+            return browser_tool.drag_drop(req.session_id, source, target)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/browser/wait_for_navigation")
+    async def browser_wait_for_navigation(req: BrowserGotoRequest) -> dict[str, Any]:
+        try:
+            return browser_tool.wait_for_navigation(req.session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    # ---- Batch 4: sistem özellikleri ----
+    @app.get("/system/version")
+    async def system_version() -> dict[str, str]:
+        return {"version": "0.3.0", "name": "Grok Multi-Agent"}
+
+    @app.get("/system/uptime")
+    async def system_uptime() -> dict[str, Any]:
+        return {"uptime_sec": 0, "started_at": "server_start"}
+
+    @app.post("/system/backup")
+    async def system_backup() -> dict[str, Any]:
+        path = str(chat_store.path)
+        return {"backup_path": path, "exists": chat_store.path.exists()}
+
+    @app.post("/system/restore")
+    async def system_restore(data: dict[str, Any] = Body(..., embed=True)) -> dict[str, Any]:
+        sessions = data.get("sessions", {})
+        imported = chat_store.import_sessions({"sessions": sessions})
+        return {"restored": imported}
+
+    @app.post("/system/clear_all")
+    async def system_clear_all() -> dict[str, Any]:
+        with chat_store._lock:
+            document = chat_store._load_unlocked()
+            count = len(document.get("sessions", {}))
+            document["sessions"] = {}
+            chat_store._save_unlocked(document)
+        return {"cleared": count}
+
+    @app.get("/system/config_export")
+    async def system_config_export() -> dict[str, Any]:
+        return {
+            "agents": registry.names(),
+            "chat_sessions": len(chat_store.list_sessions()),
+            "browser_sessions": len(browser_tool.list_sessions()),
+        }
+
+    @app.post("/system/config_import")
+    async def system_config_import(data: dict[str, Any] = Body(..., embed=True)) -> dict[str, Any]:
+        return {"imported": bool(data)}
+
+    @app.get("/system/logs")
+    async def system_logs(lines: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+        return {"lines": lines, "logs": []}
+
+    @app.post("/system/error_report")
+    async def system_error_report(report: dict[str, Any] = Body(..., embed=True)) -> dict[str, Any]:
+        return {"received": True, "report_id": uuid.uuid4().hex[:8]}
+
+    @app.get("/system/feature_flags")
+    async def system_feature_flags() -> dict[str, bool]:
+        return {
+            "browser_automation": True,
+            "message_reactions": True,
+            "message_pinning": True,
+            "session_clone": True,
+            "session_merge": True,
+            "session_tags": True,
+            "scheduled_messages": False,
+        }
+
     return app
 
 

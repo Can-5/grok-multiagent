@@ -219,6 +219,231 @@ class ChatStore:
             self._save_unlocked(document)
         return bool(message["pinned"])
 
+    # ---- Batch 1: ek mesaj özellikleri ----
+    def reply_to_message(
+        self, session_id: str, index: int, reply_content: str
+    ) -> dict[str, Any]:
+        """Belirli bir mesaja yanıt ekler (threaded reply)."""
+        reply_content = (reply_content or "").strip()
+        if not reply_content:
+            raise ValueError("Yanıt içeriği boş olamaz.")
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            replies = message.setdefault("replies", [])
+            now = _now()
+            replies.append(
+                {
+                    "content": reply_content,
+                    "timestamp": now,
+                    "role": "assistant",
+                }
+            )
+            session["updated_at"] = now
+            self._save_unlocked(document)
+        return copy.deepcopy(replies[-1])
+
+    def copy_message(
+        self, session_id: str, index: int
+    ) -> dict[str, Any]:
+        """Bir mesajın kopyasını aynı oturumun sonuna ekler."""
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            messages = session.setdefault("messages", [])
+            now = _now()
+            copied = dict(message)
+            copied["copied_from"] = index
+            copied["timestamp"] = now
+            copied.pop("edited", None)
+            copied.pop("edited_at", None)
+            messages.append(copied)
+            session["updated_at"] = now
+            self._save_unlocked(document)
+        return copy.deepcopy(copied)
+
+    def toggle_star(self, session_id: str, index: int) -> bool:
+        """Mesajı yıldızlar / yıldızını kaldırır."""
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            message["starred"] = not bool(message.get("starred"))
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return bool(message["starred"])
+
+    def forward_message(
+        self, session_id: str, index: int, target_session_id: str
+    ) -> dict[str, Any]:
+        """Bir mesajı başka bir oturuma iletir."""
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            target = document["sessions"].get(target_session_id)
+            if target is None:
+                raise KeyError("target_session")
+            messages = target.setdefault("messages", [])
+            now = _now()
+            forwarded = dict(message)
+            forwarded["forwarded_from"] = session_id
+            forwarded["forwarded_from_index"] = index
+            forwarded["timestamp"] = now
+            forwarded.pop("edited", None)
+            forwarded.pop("edited_at", None)
+            messages.append(forwarded)
+            target["updated_at"] = now
+            self._save_unlocked(document)
+        return copy.deepcopy(forwarded)
+
+    # ---- Batch 2: oturum özellikleri ----
+    def clone_session(self, session_id: str, new_title: str | None = None) -> str:
+        """Bir oturumu kopyalar ve yeni bir oturum döndürür."""
+        with self._lock:
+            document = self._load_unlocked()
+            session = document["sessions"].get(session_id)
+            if session is None:
+                raise KeyError("session")
+            new_id = uuid.uuid4().hex
+            now = _now()
+            new_session = copy.deepcopy(session)
+            new_session["id"] = new_id
+            new_session["title"] = new_title or (session.get("title") or "Yeni sohbet") + " (kopyası)"
+            new_session["created_at"] = now
+            new_session["updated_at"] = now
+            document["sessions"][new_id] = new_session
+            self._save_unlocked(document)
+        return new_id
+
+    def merge_sessions(self, source_id: str, target_id: str) -> dict[str, Any]:
+        """Kaynak oturumun mesajlarını hedef oturuma birleştirir."""
+        with self._lock:
+            document = self._load_unlocked()
+            source = document["sessions"].get(source_id)
+            target = document["sessions"].get(target_id)
+            if source is None or target is None:
+                raise KeyError("session")
+            if source_id == target_id:
+                raise ValueError("Kaynak ve hedef farklı olmalı.")
+            target_messages = target.setdefault("messages", [])
+            now = _now()
+            for m in source.get("messages", []):
+                merged = dict(m)
+                merged["merged_from"] = source_id
+                merged["timestamp"] = m.get("timestamp") or now
+                target_messages.append(merged)
+            target["updated_at"] = now
+            del document["sessions"][source_id]
+            self._save_unlocked(document)
+        return {
+            "merged_into": target_id,
+            "from": source_id,
+            "message_count": len(target_messages),
+        }
+
+    def set_session_tags(self, session_id: str, tags: list[str]) -> list[str]:
+        """Oturum etiketlerini ayarlar."""
+        with self._lock:
+            document = self._load_unlocked()
+            session = document["sessions"].get(session_id)
+            if session is None:
+                raise KeyError("session")
+            clean = [t.strip() for t in tags if t and t.strip()]
+            session["tags"] = clean[:20]
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return list(session["tags"])
+
+    def set_session_color(self, session_id: str, color: str) -> str:
+        """Oturum rengini ayarlar (hex veya renk adı)."""
+        import re
+
+        if not re.match(r"^(#?[0-9a-fA-F]{3,8}|[a-zA-Z]+)$", color or ""):
+            raise ValueError("Geçersiz renk.")
+        with self._lock:
+            document = self._load_unlocked()
+            session = document["sessions"].get(session_id)
+            if session is None:
+                raise KeyError("session")
+            session["color"] = color
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return session["color"]
+
+    def set_session_folder(self, session_id: str, folder: str) -> str:
+        """Oturumu bir klasöre taşır."""
+        with self._lock:
+            document = self._load_unlocked()
+            session = document["sessions"].get(session_id)
+            if session is None:
+                raise KeyError("session")
+            session["folder"] = (folder or "").strip() or None
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return session.get("folder") or "Genel"
+
+    def bulk_export_sessions(self) -> dict[str, Any]:
+        """Tüm oturumları tek bir JSON dökümanı olarak dışa aktarır."""
+        with self._lock:
+            document = self._load_unlocked()
+        return {
+            "exported_at": _now(),
+            "session_count": len(document.get("sessions", {})),
+            "sessions": document.get("sessions", {}),
+        }
+
+    def import_sessions(self, data: dict[str, Any]) -> int:
+        """Dışa aktarılmış oturumları içe aktarır (var olanları geçer)."""
+        imported = 0
+        with self._lock:
+            document = self._load_unlocked()
+            sessions = data.get("sessions", {})
+            for sid, s in sessions.items():
+                if sid not in document["sessions"]:
+                    document["sessions"][sid] = s
+                    imported += 1
+            self._save_unlocked(document)
+        return imported
+
+    def session_stats(self, session_id: str) -> dict[str, Any]:
+        """Oturum istatistikleri döndürür."""
+        with self._lock:
+            document = self._load_unlocked()
+            session = document["sessions"].get(session_id)
+        if session is None:
+            raise KeyError("session")
+        messages = session.get("messages", [])
+        user_count = sum(1 for m in messages if m.get("role") == "user")
+        agent_count = sum(1 for m in messages if m.get("role") == "assistant")
+        pinned = sum(1 for m in messages if m.get("pinned"))
+        starred = sum(1 for m in messages if m.get("starred"))
+        created = session.get("created_at")
+        updated = session.get("updated_at")
+        duration_sec = None
+        if created and updated:
+            try:
+                from datetime import datetime
+
+                c = datetime.fromisoformat(created)
+                u = datetime.fromisoformat(updated)
+                duration_sec = (u - c).total_seconds()
+            except Exception:
+                pass
+        return {
+            "session_id": session_id,
+            "title": session.get("title"),
+            "message_count": len(messages),
+            "user_messages": user_count,
+            "agent_messages": agent_count,
+            "pinned": pinned,
+            "starred": starred,
+            "tags": session.get("tags", []),
+            "color": session.get("color"),
+            "folder": session.get("folder"),
+            "created_at": created,
+            "updated_at": updated,
+            "duration_sec": duration_sec,
+        }
+
     def search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         needle = query.strip().casefold()
         if not needle:

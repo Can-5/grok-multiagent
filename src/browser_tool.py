@@ -208,6 +208,76 @@ class BrowserTool:
             raise ValueError(f"Bilinmeyen navigate eylemi: {action}")
         return {"action": action, "url": page.url}
 
+    # ---- Batch 3: browser otomasyonu uzantıları ----
+    def wait_for_selector(
+        self, session_id: str, selector: str, timeout: int = 30000
+    ) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        self._loop_thread.submit(page.wait_for_selector(selector, timeout=timeout))
+        return {"selector": selector, "url": page.url}
+
+    def get_links(self, session_id: str) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        links = self._loop_thread.submit(
+            page.eval_on_selector_all(
+                "a", "els => els.map(e => ({text: e.innerText.trim(), href: e.href}))"
+            )
+        )
+        return {"links": links, "count": len(links), "url": page.url}
+
+    def get_images(self, session_id: str) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        images = self._loop_thread.submit(
+            page.eval_on_selector_all(
+                "img", "els => els.map(e => ({src: e.src, alt: e.alt}))"
+            )
+        )
+        return {"images": images, "count": len(images), "url": page.url}
+
+    def fill_form(
+        self, session_id: str, fields: dict[str, str]
+    ) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        filled = []
+        for selector, value in fields.items():
+            self._loop_thread.submit(page.fill(selector, value, timeout=15000))
+            filled.append({"selector": selector, "value": value})
+        return {"filled": filled, "count": len(filled), "url": page.url}
+
+    def select_dropdown(self, session_id: str, selector: str, value: str) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        self._loop_thread.submit(page.select_option(selector, value, timeout=15000))
+        return {"selector": selector, "value": value, "url": page.url}
+
+    def check_checkbox(
+        self, session_id: str, selector: str, checked: bool = True
+    ) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        locator = page.locator(selector)
+        current = self._loop_thread.submit(locator.is_checked())
+        if current != checked:
+            self._loop_thread.submit(locator.set_checked(checked))
+        return {"selector": selector, "checked": checked, "url": page.url}
+
+    def hover(self, session_id: str, selector: str) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        self._loop_thread.submit(page.hover(selector, timeout=15000))
+        return {"selector": selector, "url": page.url}
+
+    def drag_drop(
+        self, session_id: str, source: str, target: str
+    ) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        self._loop_thread.submit(page.drag_to(source, target, timeout=15000))
+        return {"source": source, "target": target, "url": page.url}
+
+    def wait_for_navigation(
+        self, session_id: str, timeout: int = 30000
+    ) -> dict[str, Any]:
+        page = self._get_page(session_id)._page
+        self._loop_thread.submit(page.wait_for_navigation(timeout=timeout))
+        return {"url": page.url, "title": self._loop_thread.submit(page.title())}
+
     def list_sessions(self) -> list[dict[str, Any]]:
         with self._lock:
             return [
