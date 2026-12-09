@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from base_agent import BaseAgent
-from browser_tool import browser_tool
+from browser_tool import browser_tool, virtual_computer_manager
 from chat_store import ChatStore
 from agent_registry import AgentRegistry
 from supervisor import SupervisorAgent
@@ -118,6 +118,20 @@ class HealthResponse(BaseModel):
     agents: int = 0
     browser_sessions: int = 0
     chat_sessions: int = 0
+    virtual_computers: int = 0
+
+
+# ── Özel Sanal Bilgisayar modelleri ──
+class VirtualComputerCreateRequest(BaseModel):
+    name: str = ""
+    browser_type: str = "chromium"
+
+
+class VirtualComputerCommandRequest(BaseModel):
+    selector: str = ""
+    text: str = ""
+    url: str = ""
+    script: str = ""
 
 
 class AgentInfo(BaseModel):
@@ -408,6 +422,7 @@ def create_app(chat_history_path: str | os.PathLike[str] | None = None) -> FastA
             agents=len(registry.names()),
             browser_sessions=len(browser_tool.list_sessions()),
             chat_sessions=len(chat_store.list_sessions()),
+            virtual_computers=len(virtual_computer_manager.list()),
         )
 
     # ---- Mesaj düzeyinde işlemler (düzenle/sil/tepki/sabitle) ----
@@ -715,7 +730,113 @@ def create_app(chat_history_path: str | os.PathLike[str] | None = None) -> FastA
             "session_merge": True,
             "session_tags": True,
             "scheduled_messages": False,
+            "virtual_computer": True,
         }
+
+    # ---- Özel Sanal Bilgisayar endpointleri ----
+    @app.post("/virtual-computer/create")
+    async def vc_create(req: VirtualComputerCreateRequest) -> dict[str, Any]:
+        """Yeni özel sanal bilgisayar oluşturur."""
+        try:
+            vc = virtual_computer_manager.create(
+                name=req.name, browser_type=req.browser_type
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {
+            "id": vc.id,
+            "name": vc.name,
+            "status": vc.status,
+            "browser_type": vc.browser_type,
+        }
+
+    @app.get("/virtual-computer/list")
+    async def vc_list() -> list[dict[str, Any]]:
+        """Tüm özel sanal bilgisayarı listeler."""
+        return virtual_computer_manager.list()
+
+    @app.post("/virtual-computer/{computer_id}/start")
+    async def vc_start(computer_id: str) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.start(computer_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/virtual-computer/{computer_id}/stop")
+    async def vc_stop(computer_id: str) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.stop(computer_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.delete("/virtual-computer/{computer_id}")
+    async def vc_delete(computer_id: str) -> dict[str, bool]:
+        try:
+            return virtual_computer_manager.delete(computer_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.get("/virtual-computer/{computer_id}/screen")
+    async def vc_screen(computer_id: str) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.screenshot(computer_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.get("/virtual-computer/{computer_id}/content")
+    async def vc_content(computer_id: str) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.get_content(computer_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/virtual-computer/{computer_id}/goto")
+    async def vc_goto(
+        computer_id: str, req: VirtualComputerCommandRequest
+    ) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.goto(computer_id, req.url)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/virtual-computer/{computer_id}/click")
+    async def vc_click(
+        computer_id: str, req: VirtualComputerCommandRequest
+    ) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.click(computer_id, req.selector)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/virtual-computer/{computer_id}/type")
+    async def vc_type(
+        computer_id: str, req: VirtualComputerCommandRequest
+    ) -> dict[str, Any]:
+        try:
+            return virtual_computer_manager.type_text(
+                computer_id, req.selector, req.text
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/virtual-computer/{computer_id}/evaluate")
+    async def vc_evaluate(
+        computer_id: str, req: VirtualComputerCommandRequest
+    ) -> dict[str, Any]:
+        try:
+            return {"result": virtual_computer_manager.evaluate(computer_id, req.script)}
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/virtual-computer/{computer_id}/rename")
+    async def vc_rename(
+        computer_id: str, name: str = Body(..., embed=True)
+    ) -> dict[str, Any]:
+        try:
+            vc = virtual_computer_manager.rename(computer_id, name)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        return {"id": vc.id, "name": vc.name}
 
     return app
 

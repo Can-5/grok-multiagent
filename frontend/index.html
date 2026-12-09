@@ -90,6 +90,49 @@
           <div id="browserResult" class="browser-result" style="display:none;"></div>
         </section>
 
+        <section class="panel vc-panel">
+          <h3>🖥️ Özel Sanal Bilgisayar</h3>
+          <div class="form-group">
+            <label>Bilgisayar İsmi</label>
+            <input type="text" id="vcName" placeholder="örn. Ofis PC" />
+          </div>
+          <div class="form-group">
+            <label>Tarayıcı</label>
+            <select id="vcBrowserType">
+              <option value="chromium">Chromium</option>
+              <option value="firefox">Firefox</option>
+              <option value="webkit">WebKit</option>
+            </select>
+          </div>
+          <div class="vc-actions">
+            <button id="btnVcCreate" class="btn-primary" type="button">Oluştur</button>
+            <button id="btnVcList" class="btn-secondary" type="button">Listele</button>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label>Seçili Bilgisayar ID</label>
+            <input type="text" id="vcId" placeholder="ID'yi buraya yapıştır" />
+          </div>
+          <div class="vc-actions" style="margin-top:6px;">
+            <button id="btnVcStart" class="btn-secondary" type="button">Başlat</button>
+            <button id="btnVcStop" class="btn-secondary" type="button">Durdur</button>
+            <button id="btnVcDelete" class="btn-secondary danger" type="button">Sil</button>
+          </div>
+          <div class="vc-actions" style="margin-top:6px;">
+            <button id="btnVcScreen" class="btn-secondary" type="button">Ekranı Gör</button>
+            <button id="btnVcContent" class="btn-secondary" type="button">İçerik</button>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label>URL / Seçici / Metin</label>
+            <input type="text" id="vcInput" placeholder="https://example.com veya CSS seçici" />
+          </div>
+          <div class="vc-actions" style="margin-top:6px;">
+            <button id="btnVcGoto" class="btn-secondary" type="button">Git</button>
+            <button id="btnVcClick" class="btn-secondary" type="button">Tıkla</button>
+            <button id="btnVcType" class="btn-secondary" type="button">Yaz</button>
+          </div>
+          <div id="vcResult" class="vc-result" style="display:none;"></div>
+        </section>
+
         <section class="panel system-panel">
           <h3>⚙️ Sistem</h3>
           <div class="system-actions">

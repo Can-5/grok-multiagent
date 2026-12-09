@@ -310,3 +310,212 @@ class BrowserTool:
 
 
 browser_tool = BrowserTool()
+
+
+# ---------------------------------------------------------------------------
+# Özel Sanal Bilgisayar (Private Virtual Computer)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class VirtualComputer:
+    id: str
+    name: str
+    status: str = "stopped"  # stopped | running
+    browser_type: str = "chromium"
+    created_at: str = ""
+    last_used: str = ""
+    browser_session_id: str | None = None
+
+
+class VirtualComputerManager:
+    """Kullanıcıya özel, kalıcı ve izole sanal bilgisayar yöneticisi.
+
+    Her özel sanal bilgisayar, kendi başına bir Playwright tarayıcı oturumuna
+    sahiptir ve kullanıcıya "özel masaüstü" deneyimi sunar.
+    """
+
+    def __init__(self, browser_tool: BrowserTool) -> None:
+        self._browser_tool = browser_tool
+        self._computers: dict[str, VirtualComputer] = {}
+        self._lock = threading.RLock()
+
+    def create(self, name: str, browser_type: str = "chromium") -> VirtualComputer:
+        """Yeni özel sanal bilgisayar oluşturur (başlatılmadan önce durdurulur)."""
+        if browser_type not in ("chromium", "firefox", "webkit"):
+            raise ValueError(f"Desteklenmeyen tarayıcı: {browser_type}")
+        computer_id = uuid.uuid4().hex
+        computer = VirtualComputer(
+            id=computer_id,
+            name=name.strip() or f"Sanal Bilgisayar {computer_id[:6]}",
+            status="stopped",
+            browser_type=browser_type,
+            created_at=_now(),
+            last_used="",
+            browser_session_id=None,
+        )
+        with self._lock:
+            self._computers[computer_id] = computer
+        return computer
+
+    def list(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "status": c.status,
+                    "browser_type": c.browser_type,
+                    "created_at": c.created_at,
+                    "last_used": c.last_used,
+                    "has_session": c.browser_session_id is not None,
+                }
+                for c in self._computers.values()
+            ]
+
+    def get(self, computer_id: str) -> VirtualComputer | None:
+        with self._lock:
+            return self._computers.get(computer_id)
+
+    def start(self, computer_id: str) -> dict[str, Any]:
+        """Sanal bilgisayarı başlatır ve özel bir tarayıcı oturumu açar."""
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            if computer.status == "running":
+                return {
+                    "id": computer.id,
+                    "name": computer.name,
+                    "status": "running",
+                    "browser_session_id": computer.browser_session_id,
+                }
+
+        # Browser oturumunu aç (kilit dışında, Playwright işlemi uzun sürebilir)
+        session_id = self._browser_tool.launch(
+            browser_type=computer.browser_type, headless=True
+        )
+        with self._lock:
+            computer = self._computers[computer_id]
+            computer.status = "running"
+            computer.browser_session_id = session_id
+            computer.last_used = _now()
+        return {
+            "id": computer.id,
+            "name": computer.name,
+            "status": "running",
+            "browser_session_id": session_id,
+        }
+
+    def stop(self, computer_id: str) -> dict[str, Any]:
+        """Sanal bilgisayarın tarayıcı oturumunu kapatır."""
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            session_id = computer.browser_session_id
+
+        closed = False
+        if session_id:
+            closed = self._browser_tool.close(session_id)
+
+        with self._lock:
+            computer = self._computers[computer_id]
+            computer.status = "stopped"
+            computer.browser_session_id = None
+        return {"id": computer.id, "status": "stopped", "closed": closed}
+
+    def delete(self, computer_id: str) -> dict[str, bool]:
+        """Sanal bilgisayarı siler (önce durdurur)."""
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            session_id = computer.browser_session_id
+            del self._computers[computer_id]
+
+        if session_id:
+            self._browser_tool.close(session_id)
+        return {"deleted": True}
+
+    def screenshot(self, computer_id: str) -> dict[str, Any]:
+        """Sanal bilgisayarın mevcut ekran görüntüsünü döndürür."""
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            if computer.status != "running" or not computer.browser_session_id:
+                raise ValueError("Sanal bilgisayar çalışmıyor.")
+            session_id = computer.browser_session_id
+
+        result = self._browser_tool.screenshot(session_id, full_page=False)
+        with self._lock:
+            computer = self._computers[computer_id]
+            computer.last_used = _now()
+        return {
+            "computer_id": computer_id,
+            "name": computer.name,
+            "screenshot_base64": result["screenshot_base64"],
+            "url": result["url"],
+            "full_page": result["full_page"],
+        }
+
+    def get_content(self, computer_id: str) -> dict[str, Any]:
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            if computer.status != "running" or not computer.browser_session_id:
+                raise ValueError("Sanal bilgisayar çalışmıyor.")
+            session_id = computer.browser_session_id
+        return self._browser_tool.get_content(session_id)
+
+    def click(self, computer_id: str, selector: str) -> dict[str, Any]:
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            session_id = computer.browser_session_id
+        if not session_id:
+            raise ValueError("Sanal bilgisayar çalışmıyor.")
+        return self._browser_tool.click(session_id, selector)
+
+    def type_text(self, computer_id: str, selector: str, text: str) -> dict[str, Any]:
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            session_id = computer.browser_session_id
+        if not session_id:
+            raise ValueError("Sanal bilgisayar çalışmıyor.")
+        return self._browser_tool.type_text(session_id, selector, text)
+
+    def goto(self, computer_id: str, url: str) -> dict[str, Any]:
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            session_id = computer.browser_session_id
+        if not session_id:
+            raise ValueError("Sanal bilgisayar çalışmıyor.")
+        return self._browser_tool.goto(session_id, url)
+
+    def evaluate(self, computer_id: str, script: str) -> Any:
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            session_id = computer.browser_session_id
+        if not session_id:
+            raise ValueError("Sanal bilgisayar çalışmıyor.")
+        return self._browser_tool.evaluate(session_id, script)
+
+    def rename(self, computer_id: str, new_name: str) -> VirtualComputer:
+        with self._lock:
+            computer = self._computers.get(computer_id)
+            if computer is None:
+                raise ValueError(f"Sanal bilgisayar bulunamadı: {computer_id}")
+            computer.name = new_name.strip() or computer.name
+            return computer
+
+
+virtual_computer_manager = VirtualComputerManager(browser_tool)

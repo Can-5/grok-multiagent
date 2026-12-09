@@ -68,6 +68,23 @@ const browserSelectorEl = document.getElementById("browserSelector");
 const browserTextEl = document.getElementById("browserText");
 const browserResultEl = document.getElementById("browserResult");
 
+// Virtual Computer panel
+const btnVcCreate = document.getElementById("btnVcCreate");
+const btnVcList = document.getElementById("btnVcList");
+const btnVcStart = document.getElementById("btnVcStart");
+const btnVcStop = document.getElementById("btnVcStop");
+const btnVcDelete = document.getElementById("btnVcDelete");
+const btnVcScreen = document.getElementById("btnVcScreen");
+const btnVcContent = document.getElementById("btnVcContent");
+const btnVcGoto = document.getElementById("btnVcGoto");
+const btnVcClick = document.getElementById("btnVcClick");
+const btnVcType = document.getElementById("btnVcType");
+const vcNameEl = document.getElementById("vcName");
+const vcBrowserTypeEl = document.getElementById("vcBrowserType");
+const vcIdEl = document.getElementById("vcId");
+const vcInputEl = document.getElementById("vcInput");
+const vcResultEl = document.getElementById("vcResult");
+
 // State
 let currentAgent = "supervisor";
 let agents = [];
@@ -92,6 +109,11 @@ function setStatus(text) {
 function showBrowserResult(html) {
   browserResultEl.style.display = "block";
   browserResultEl.innerHTML = html;
+}
+
+function showVcResult(html) {
+  vcResultEl.style.display = "block";
+  vcResultEl.innerHTML = html;
 }
 
 // ---- Tema ----
@@ -733,6 +755,135 @@ btnBrowserWaitNav.onclick = async () => {
       session_id: browserUrlEl.dataset.sessionId || "",
     });
     showBrowserResult(`<div class="ok">Navege edildi: ${r.url}</div>`);
+  } catch (e) {}
+};
+
+// ---- Virtual Computer (Özel Sanal Bilgisayar) handlerları ----
+async function vcCall(method, path, body) {
+  try {
+    const opts = { method, headers: { "Content-Type": "application/json" } };
+    if (body) opts.body = JSON.stringify(body);
+    const resp = await fetch(`${BACKEND_URL}${path}`, opts);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  } catch (err) {
+    showVcResult(`<div class="error">Hata: ${err.message}</div>`);
+    throw err;
+  }
+}
+
+btnVcCreate.onclick = async () => {
+  try {
+    const r = await vcCall("POST", "/virtual-computer/create", {
+      name: vcNameEl.value,
+      browser_type: vcBrowserTypeEl.value,
+    });
+    showVcResult(
+      `<div class="ok">Oluşturuldu: ${r.name} (${r.id.slice(0, 8)}…)</div>`
+    );
+    vcNameEl.value = "";
+  } catch (e) {}
+};
+btnVcList.onclick = async () => {
+  try {
+    const list = await vcCall("GET", "/virtual-computer/list", null);
+    const items = list
+      .map(
+        (c) =>
+          `<div style="font-size:0.82rem;margin:4px 0;padding:4px;border:1px solid var(--border);border-radius:4px;background:var(--surface-hover);">
+           <strong>${escapeHtml(c.name)}</strong> <span style="opacity:0.7;">${c.id.slice(0,8)}…</span>
+           <span style="color:${c.status === 'running' ? '#22c55e' : '#ef4444'};">● ${c.status}</span>
+           <span style="float:right;font-size:0.7rem;">${c.browser_type}</span>
+           ${c.last_used ? `<div style="font-size:0.7rem;color:var(--text-muted);">Kullanım: ${c.last_used}</div>` : ""}
+          </div>`
+      )
+      .join("") || "<div class='empty'>Hiç sanal bilgisayar yok.</div>";
+    showVcResult(`<div class="ok">${list.length} sanal bilgisayar</div>${items}`);
+  } catch (e) {}
+};
+btnVcStart.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) {
+      showVcResult("<div class='error'>Bilgisayar ID'si gereklidir.</div>");
+      return;
+    }
+    const r = await vcCall("POST", `/virtual-computer/${id}/start`, null);
+    showVcResult(
+      `<div class="ok">Başlatıldı: ${r.name} (${r.status})</div>`
+    );
+  } catch (e) {}
+};
+btnVcStop.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    const r = await vcCall("POST", `/virtual-computer/${id}/stop`, null);
+    showVcResult(`<div class="ok">Durduruldu: ${r.status}</div>`);
+  } catch (e) {}
+};
+btnVcDelete.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    if (!confirm("Sanal bilgisayarı silmek istediğinize emin misiniz?")) return;
+    await vcCall("DELETE", `/virtual-computer/${id}`, null);
+    showVcResult("<div class='ok'>Silindi</div>");
+    vcIdEl.value = "";
+  } catch (e) {}
+};
+btnVcScreen.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    const r = await vcCall("GET", `/virtual-computer/${id}/screen`, null);
+    showVcResult(
+      `<div class="ok">Ekran: ${r.url}</div><img src="data:image/png;base64,${r.screenshot_base64}" style="max-width:100%;border:1px solid var(--border);border-radius:4px;margin-top:6px;" />`
+    );
+  } catch (e) {}
+};
+btnVcContent.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    const r = await vcCall("GET", `/virtual-computer/${id}/content`, null);
+    showVcResult(
+      `<div class="ok">İçerik: ${r.title}</div><div style="font-size:0.75rem;color:var(--text-muted);max-height:200px;overflow:auto;background:var(--bg);padding:6px;border-radius:4px;">${escapeHtml(r.content || "").slice(0, 500)}…</div>`
+    );
+  } catch (e) {}
+};
+btnVcGoto.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    const r = await vcCall("POST", `/virtual-computer/${id}/goto`, {
+      url: vcInputEl.value,
+    });
+    showVcResult(`<div class="ok">Gidiş: ${r.url}</div>`);
+    vcInputEl.value = "";
+  } catch (e) {}
+};
+btnVcClick.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    const r = await vcCall("POST", `/virtual-computer/${id}/click`, {
+      selector: vcInputEl.value,
+    });
+    showVcResult(`<div class="ok">Tıklandı: ${r.selector}</div>`);
+    vcInputEl.value = "";
+  } catch (e) {}
+};
+btnVcType.onclick = async () => {
+  try {
+    const id = vcIdEl.value.trim();
+    if (!id) return;
+    const r = await vcCall("POST", `/virtual-computer/${id}/type`, {
+      selector: vcInputEl.value,
+      text: vcNameEl.value,
+    });
+    showVcResult(`<div class="ok">Yazıldı: ${r.value}</div>`);
+    vcInputEl.value = "";
   } catch (e) {}
 };
 
