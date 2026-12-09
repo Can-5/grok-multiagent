@@ -10,11 +10,12 @@ import os
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Body
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from base_agent import BaseAgent
+from browser_tool import browser_tool
 from chat_store import ChatStore
 from agent_registry import AgentRegistry
 from supervisor import SupervisorAgent
@@ -54,6 +55,69 @@ class SessionInfo(BaseModel):
 
 class SessionTitleRequest(BaseModel):
     title: str
+
+
+# ── Sanal PC / Tarayıcı Otomasyon (OpenMaus benzeri) modelleri ──
+class BrowserLaunchRequest(BaseModel):
+    browser_type: str = "chromium"
+    headless: bool = True
+
+
+class BrowserGotoRequest(BaseModel):
+    session_id: str
+    url: str
+
+
+class BrowserClickRequest(BaseModel):
+    session_id: str
+    selector: str
+
+
+class BrowserTypeRequest(BaseModel):
+    session_id: str
+    selector: str
+    text: str
+
+
+class BrowserPressRequest(BaseModel):
+    session_id: str
+    key: str
+
+
+class BrowserScreenshotRequest(BaseModel):
+    session_id: str
+    full_page: bool = False
+
+
+class BrowserNavigateRequest(BaseModel):
+    session_id: str
+    action: str  # back | forward | refresh
+
+
+class BrowserEvalRequest(BaseModel):
+    session_id: str
+    script: str
+
+
+class SessionArchiveRequest(BaseModel):
+    archived: bool = True
+
+
+class SessionFavoriteRequest(BaseModel):
+    favorite: bool = True
+
+
+class BroadcastRequest(BaseModel):
+    message: str
+    agent_name: Optional[str] = None
+
+
+class HealthResponse(BaseModel):
+    status: str
+    version: str = "0.2.0"
+    agents: int = 0
+    browser_sessions: int = 0
+    chat_sessions: int = 0
 
 
 class AgentInfo(BaseModel):
@@ -219,6 +283,178 @@ def create_app(chat_history_path: str | os.PathLike[str] | None = None) -> FastA
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return AgentInfo(name=req.name, agent_type=type(agent).__name__)
+
+    # ── Sanal PC / Tarayıcı Otomasyon Endpointleri ──
+    @app.post("/browser/launch")
+    def browser_launch(req: BrowserLaunchRequest) -> dict[str, Any]:
+        """Yeni tarayıcı oturumu açar (sanal PC)."""
+        session_id = browser_tool.launch(
+            browser_type=req.browser_type, headless=req.headless
+        )
+        return {"session_id": session_id, "browser_type": req.browser_type}
+
+    @app.post("/browser/close")
+    def browser_close(req: BrowserGotoRequest) -> dict[str, bool]:
+        return {"closed": browser_tool.close(req.session_id)}
+
+    @app.post("/browser/close_all")
+    def browser_close_all() -> dict[str, int]:
+        return {"closed": browser_tool.close_all()}
+
+    @app.post("/browser/goto")
+    def browser_goto(req: BrowserGotoRequest) -> dict[str, Any]:
+        return browser_tool.goto(req.session_id, req.url)
+
+    @app.post("/browser/click")
+    def browser_click(req: BrowserClickRequest) -> dict[str, Any]:
+        return browser_tool.click(req.session_id, req.selector)
+
+    @app.post("/browser/type")
+    def browser_type(req: BrowserTypeRequest) -> dict[str, Any]:
+        return browser_tool.type_text(req.session_id, req.selector, req.text)
+
+    @app.post("/browser/press")
+    def browser_press(req: BrowserPressRequest) -> dict[str, Any]:
+        return browser_tool.press_key(req.session_id, req.key)
+
+    @app.post("/browser/screenshot")
+    def browser_screenshot(req: BrowserScreenshotRequest) -> dict[str, Any]:
+        return browser_tool.screenshot(req.session_id, full_page=req.full_page)
+
+    @app.post("/browser/content")
+    def browser_content(req: BrowserGotoRequest) -> dict[str, Any]:
+        return browser_tool.get_content(req.session_id)
+
+    @app.post("/browser/evaluate")
+    def browser_evaluate(req: BrowserEvalRequest) -> dict[str, Any]:
+        return {"result": browser_tool.evaluate(req.session_id, req.script)}
+
+    @app.post("/browser/navigate")
+    def browser_navigate(req: BrowserNavigateRequest) -> dict[str, Any]:
+        return browser_tool.navigate(req.session_id, req.action)
+
+    @app.get("/browser/sessions")
+    async def browser_sessions() -> list[dict[str, Any]]:
+        return browser_tool.list_sessions()
+
+    @app.get("/browser/session/{session_id}")
+    async def browser_session(session_id: str) -> dict[str, Any]:
+        result = browser_tool.get_session(session_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Tarayıcı oturumu bulunamadı.")
+        return result
+
+    # ── Çoklu Oturum / Sınırless Bot Endpointleri ──
+    @app.post("/chat/broadcast")
+    async def broadcast_message(req: BroadcastRequest) -> list[dict[str, Any]]:
+        session_ids = [s["id"] for s in chat_store.list_sessions()]
+        results: list[dict[str, Any]] = []
+        for sid in session_ids:
+            try:
+                # Süpervizör üzerinden yönlendirme yapmadan doğrudan istenen ajana gönder
+                agent_name = req.agent_name or "supervisor"
+                agent = registry.get(agent_name)
+                if agent is None:
+                    results.append(
+                        {"session_id": sid, "error": f"Ajan bulunamadı: {agent_name}"}
+                    )
+                    continue
+                previous_messages = chat_store.get_messages(sid)
+                context = [
+                    {"role": m["role"], "content": m["content"]}
+                    for m in previous_messages
+                    if m.get("role") in {"user", "assistant", "system"}
+                    and isinstance(m.get("content"), str)
+                ]
+                reply = agent.run(req.message, context)
+                chat_store.append_exchange(sid, req.message, reply, agent_name)
+                results.append(
+                    {"session_id": sid, "agent_used": agent_name, "reply": reply}
+                )
+            except Exception as exc:  # noqa: BLE001
+                results.append({"session_id": sid, "error": str(exc)})
+        return results
+
+    @app.post("/chat/session/{session_id}/archive")
+    async def archive_session(session_id: str, req: SessionArchiveRequest) -> dict[str, Any]:
+        if chat_store.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="Sohbet bulunamadı.")
+        with chat_store._lock:
+            document = chat_store._load_unlocked()
+            s = document["sessions"].get(session_id)
+            if s is None:
+                raise HTTPException(status_code=404, detail="Sohbet bulunamadı.")
+            s["archived"] = bool(req.archived)
+            chat_store._save_unlocked(document)
+        return {"session_id": session_id, "archived": bool(req.archived)}
+
+    @app.post("/chat/session/{session_id}/favorite")
+    async def favorite_session(session_id: str, req: SessionFavoriteRequest) -> dict[str, Any]:
+        if chat_store.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="Sohbet bulunamadı.")
+        with chat_store._lock:
+            document = chat_store._load_unlocked()
+            s = document["sessions"].get(session_id)
+            if s is None:
+                raise HTTPException(status_code=404, detail="Sohbet bulunamadı.")
+            s["favorite"] = bool(req.favorite)
+            chat_store._save_unlocked(document)
+        return {"session_id": session_id, "favorite": bool(req.favorite)}
+
+    @app.get("/health", response_model=HealthResponse)
+    async def health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            agents=len(registry.names()),
+            browser_sessions=len(browser_tool.list_sessions()),
+            chat_sessions=len(chat_store.list_sessions()),
+        )
+
+    # ---- Mesaj düzeyinde işlemler (düzenle/sil/tepki/sabitle) ----
+
+    @app.post("/chat/message/{session_id}/{message_index}")
+    async def edit_chat_message(
+        session_id: str,
+        message_index: int,
+        content: str = Body(..., embed=True),
+    ) -> dict[str, Any]:
+        try:
+            message = chat_store.edit_message(session_id, message_index, content)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return message
+
+    @app.delete("/chat/message/{session_id}/{message_index}")
+    async def delete_chat_message(session_id: str, message_index: int) -> dict[str, Any]:
+        try:
+            chat_store.delete_message(session_id, message_index)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        return {"deleted": True}
+
+    @app.post("/chat/reactions/{session_id}/{message_index}")
+    async def toggle_chat_reaction(
+        session_id: str,
+        message_index: int,
+        reaction: str = Body(..., embed=True),
+    ) -> dict[str, Any]:
+        try:
+            reactions = chat_store.toggle_reaction(session_id, message_index, reaction)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"reactions": reactions}
+
+    @app.post("/chat/pinned/{session_id}/{message_index}")
+    async def toggle_chat_pin(session_id: str, message_index: int) -> dict[str, Any]:
+        try:
+            pinned = chat_store.toggle_pin(session_id, message_index)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Oturum veya mesaj bulunamadı.")
+        return {"pinned": pinned}
 
     return app
 

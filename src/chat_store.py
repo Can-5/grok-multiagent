@@ -156,6 +156,69 @@ class ChatStore:
             self._save_unlocked(document)
             return True
 
+    # ---- per-message mutations ----
+    def _require_message(self, document: dict[str, Any], session_id: str, index: int):
+        session = document["sessions"].get(session_id)
+        if session is None:
+            raise KeyError("session")
+        messages = session.get("messages", [])
+        if index < 0 or index >= len(messages):
+            raise KeyError("message")
+        return session, messages[index]
+
+    def edit_message(self, session_id: str, index: int, new_content: str) -> dict[str, Any]:
+        new_content = (new_content or "").strip()
+        if not new_content:
+            raise ValueError("İçerik boş olamaz.")
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            if message.get("role") != "user":
+                raise ValueError("Yalnızca kullanıcı mesajı düzenlenebilir.")
+            message["content"] = new_content
+            message["edited"] = True
+            message["edited_at"] = _now()
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return copy.deepcopy(message)
+
+    def delete_message(self, session_id: str, index: int) -> dict[str, Any]:
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            messages = session.setdefault("messages", [])
+            removed = messages.pop(index)
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return copy.deepcopy(removed)
+
+    def toggle_reaction(self, session_id: str, index: int, reaction: str) -> list[str]:
+        reaction = (reaction or "").strip()
+        if not reaction:
+            raise ValueError("Tepki boş olamaz.")
+        if len(reaction) > 32:
+            raise ValueError("Tepki en fazla 32 karakter.")
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            reactions = message.setdefault("reactions", [])
+            if reaction in reactions:
+                reactions.remove(reaction)
+            else:
+                reactions.append(reaction)
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return list(message["reactions"])
+
+    def toggle_pin(self, session_id: str, index: int) -> bool:
+        with self._lock:
+            document = self._load_unlocked()
+            session, message = self._require_message(document, session_id, index)
+            message["pinned"] = not bool(message.get("pinned"))
+            session["updated_at"] = _now()
+            self._save_unlocked(document)
+        return bool(message["pinned"])
+
     def search(self, query: str, limit: int = 50) -> list[dict[str, Any]]:
         needle = query.strip().casefold()
         if not needle:
