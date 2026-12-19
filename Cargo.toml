@@ -1,0 +1,42 @@
+[package]
+name = "grok-multiagent"
+version = "2.2.0"
+edition = "2021"
+description = "Grok Multi-Agent — Rust rewrite of the FastAPI backend"
+authors = ["ilkaycan"]
+
+[dependencies]
+# Web framework
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.5", features = ["cors", "trace", "timeout", "fs"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# UUID + time
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Database (SQLite)
+rusqlite = { version = "0.33", features = ["chrono", "backup"] }
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+lazy_static = "1"
+
+# Misc
+thiserror = "1"
+bytes = "1"
+http = "1"
+futures-util = "0.3"
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = 3
+lto = false
