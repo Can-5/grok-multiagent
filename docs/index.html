@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Grok Multi-Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>🤖 Grok Multi-Agent</h1>
+      <div class="header-right">
+        <button id="btnTheme" class="btn-icon" title="Tema değiştir" type="button">🌙</button>
+        <button id="btnNewSession" class="btn-icon" title="Yeni sohbet" type="button">＋</button>
+        <span class="status" id="status">Bağlantı bekleniyor...</span>
+      </div>
+    </header>
+
+    <div class="main">
+      <!-- Kenar çubuk -->
+      <aside class="sidebar">
+        <section class="panel">
+          <h3>Ajanlar</h3>
+          <div class="agent-list" id="agentList">
+            <div class="agent-item loading">Yükleniyor...</div>
+          </div>
+          <div class="sidebar-actions">
+            <button id="btnNewAgent" class="btn-primary">+ Yeni Ajan</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h3>Sohbetler</h3>
+          <input id="sessionSearch" type="search" placeholder="Sohbetlerde ara..." autocomplete="off" />
+          <div class="session-list" id="sessionList"></div>
+          <div class="history-actions">
+            <button id="btnExportSession" class="btn-secondary" type="button" disabled>Dışa aktar</button>
+            <button id="btnDeleteSession" class="btn-secondary danger" type="button" disabled>Sil</button>
+          </div>
+        </section>
+
+        <section class="panel browser-panel">
+          <h3>🌐 Sanal PC (Tarayıcı)</h3>
+          <div class="form-group">
+            <label>Tarayıcı</label>
+            <select id="browserType">
+              <option value="chromium">Chromium</option>
+              <option value="firefox">Firefox</option>
+              <option value="webkit">WebKit</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>URL</label>
+            <input type="text" id="browserUrl" placeholder="https://example.com" />
+          </div>
+          <div class="browser-actions">
+            <button id="btnBrowserLaunch" class="btn-primary" type="button">Başlat</button>
+            <button id="btnBrowserGoto" class="btn-secondary" type="button">Git</button>
+            <button id="btnBrowserCloseAll" class="btn-secondary danger" type="button">Tümünü Kapat</button>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label>Seçici / Anahtar</label>
+            <input type="text" id="browserSelector" placeholder="örn. h1, input#q" />
+          </div>
+          <div class="form-group">
+            <label>Metin (yazma için)</label>
+            <input type="text" id="browserText" placeholder="yazılacak metin" />
+          </div>
+          <div class="browser-actions" style="margin-top:6px;">
+            <button id="btnBrowserClick" class="btn-secondary" type="button">Tıkla</button>
+            <button id="btnBrowserType" class="btn-secondary" type="button">Yaz</button>
+            <button id="btnBrowserScreenshot" class="btn-secondary" type="button">Ekran Görüntüsü</button>
+          </div>
+          <div class="browser-actions" style="margin-top:6px;">
+            <button id="btnBrowserWaitSelector" class="btn-secondary" type="button">Bekle/Seçici</button>
+            <button id="btnBrowserLinks" class="btn-secondary" type="button">Linkler</button>
+            <button id="btnBrowserImages" class="btn-secondary" type="button">Resimler</button>
+          </div>
+          <div class="browser-actions" style="margin-top:6px;">
+            <button id="btnBrowserForm" class="btn-secondary" type="button">Form Doldur</button>
+            <button id="btnBrowserDropdown" class="btn-secondary" type="button">Açılır Liste</button>
+            <button id="btnBrowserCheckbox" class="btn-secondary" type="button">Onay Kutusu</button>
+          </div>
+          <div class="browser-actions" style="margin-top:6px;">
+            <button id="btnBrowserHover" class="btn-secondary" type="button">Fare Üzerine Git</button>
+            <button id="btnBrowserDragDrop" class="btn-secondary" type="button">Sürükle-Bırak</button>
+            <button id="btnBrowserWaitNav" class="btn-secondary" type="button">Navegasyon Bekle</button>
+          </div>
+          <div id="browserResult" class="browser-result" style="display:none;"></div>
+        </section>
+
+        <section class="panel vc-panel">
+          <h3>🖥️ Özel Sanal Bilgisayar</h3>
+          <div class="form-group">
+            <label>Bilgisayar İsmi</label>
+            <input type="text" id="vcName" placeholder="örn. Ofis PC" />
+          </div>
+          <div class="form-group">
+            <label>Tarayıcı</label>
+            <select id="vcBrowserType">
+              <option value="chromium">Chromium</option>
+              <option value="firefox">Firefox</option>
+              <option value="webkit">WebKit</option>
+            </select>
+          </div>
+          <div class="vc-actions">
+            <button id="btnVcCreate" class="btn-primary" type="button">Oluştur</button>
+            <button id="btnVcList" class="btn-secondary" type="button">Listele</button>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label>Seçili Bilgisayar ID</label>
+            <input type="text" id="vcId" placeholder="ID'yi buraya yapıştır" />
+          </div>
+          <div class="vc-actions" style="margin-top:6px;">
+            <button id="btnVcStart" class="btn-secondary" type="button">Başlat</button>
+            <button id="btnVcStop" class="btn-secondary" type="button">Durdur</button>
+            <button id="btnVcDelete" class="btn-secondary danger" type="button">Sil</button>
+          </div>
+          <div class="vc-actions" style="margin-top:6px;">
+            <button id="btnVcScreen" class="btn-secondary" type="button">Ekranı Gör</button>
+            <button id="btnVcContent" class="btn-secondary" type="button">İçerik</button>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label>URL / Seçici / Metin</label>
+            <input type="text" id="vcInput" placeholder="https://example.com veya CSS seçici" />
+          </div>
+          <div class="vc-actions" style="margin-top:6px;">
+            <button id="btnVcGoto" class="btn-secondary" type="button">Git</button>
+            <button id="btnVcClick" class="btn-secondary" type="button">Tıkla</button>
+            <button id="btnVcType" class="btn-secondary" type="button">Yaz</button>
+          </div>
+          <div id="vcResult" class="vc-result" style="display:none;"></div>
+        </section>
+
+        <section class="panel system-panel">
+          <h3>⚙️ Sistem</h3>
+          <div class="system-actions">
+            <button id="btnSysVersion" class="btn-secondary" type="button">Versiyon</button>
+            <button id="btnSysUptime" class="btn-secondary" type="button">Çalışma Süresi</button>
+            <button id="btnSysBackup" class="btn-secondary" type="button">Yedekle</button>
+            <button id="btnSysClear" class="btn-secondary danger" type="button">Tümünü Temizle</button>
+          </div>
+          <div class="system-actions" style="margin-top:6px;">
+            <button id="btnSysLogs" class="btn-secondary" type="button">Kayıtlar</button>
+            <button id="btnSysFlags" class="btn-secondary" type="button">Özellik Bayrakları</button>
+            <button id="btnSysError" class="btn-secondary" type="button">Hata Raporu</button>
+          </div>
+          <div id="sysResult" class="system-result" style="display:none;"></div>
+        </section>
+
+        <section class="panel session-controls">
+          <h3>📁 Oturum Kontrolü</h3>
+          <div class="form-group">
+            <label>Yeni Başlık (klonla)</label>
+            <input type="text" id="cloneTitle" placeholder="kloon başlığı" />
+          </div>
+          <div class="ctrl-actions">
+            <button id="btnClone" class="btn-secondary" type="button">Klonla</button>
+            <button id="btnStats" class="btn-secondary" type="button">İstatistik</button>
+            <button id="btnBulkExport" class="btn-secondary" type="button">Tümünü Dışa Aktar</button>
+          </div>
+          <div class="form-group" style="margin-top:6px;">
+            <label>Etiketler (virgülle ayır)</label>
+            <input type="text" id="sessionTags" placeholder="etiket1, etiket2" />
+          </div>
+          <div class="form-group">
+            <label>Renk</label>
+            <input type="text" id="sessionColor" placeholder="#ff0000" />
+          </div>
+          <div class="form-group">
+            <label>Klasör</label>
+            <input type="text" id="sessionFolder" placeholder="Projeler" />
+          </div>
+          <div class="ctrl-actions" style="margin-top:6px;">
+            <button id="btnSetTags" class="btn-secondary" type="button">Etiket Ayarla</button>
+            <button id="btnSetColor" class="btn-secondary" type="button">Renk Ayarla</button>
+            <button id="btnSetFolder" class="btn-secondary" type="button">Klasör Ayarla</button>
+          </div>
+          <div id="sessionResult" class="session-result" style="display:none;"></div>
+        </section>
+      </aside>
+
+      <!-- Sohbet alanı -->
+      <section class="chat">
+        <div class="chat-header">
+          <div class="session-info">
+            <span class="selected-agent" id="selectedAgent">Süpervizör</span>
+            <span class="session-badge" id="sessionBadge">Yeni oturum</span>
+          </div>
+        </div>
+        <div class="messages" id="messages"></div>
+        <form class="chat-form" id="chatForm">
+          <input type="text" id="messageInput" placeholder="Mesajınızı yazın... (/ komutları için / yazın)" autocomplete="off" />
+          <div id="slashHint" class="slash-hint"></div>
+          <button type="submit" class="btn-send">Gönder</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <!-- Özelajan oluşturma modal -->
+  <dialog id="newAgentDialog">
+    <form class="modal-form" id="newAgentForm">
+      <h3>Yeni Ajan Oluştur</h3>
+      <div class="form-group">
+        <label>Ajan İsmi</label>
+        <input type="text" name="name" placeholder="örn. Kod Asistanı" required />
+      </div>
+      <div class="form-group">
+        <label>Rol</label>
+        <input type="text" name="role" placeholder="örn. Yazılım Geliştirici" required />
+      </div>
+      <div class="form-group">
+        <label>Amaç</label>
+        <input type="text" name="purpose" placeholder="örn. Kod yazmak ve hata ayıklamak" required />
+      </div>
+      <div class="form-group">
+        <label>Sistem Talimatı</label>
+        <textarea name="system_prompt" rows="4" placeholder="Sen nasıl bir asistanısın?" required></textarea>
+      </div>
+      <div class="form-group">
+        <label>AI Sağlayıcı</label>
+        <select name="provider">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="grok">Grok</option>
+          <option value="local">Yerel Model</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Model</label>
+        <input type="text" name="model" placeholder="örn. gpt-4" />
+      </div>
+      <div class="form-group">
+        <label>API Anahtarı</label>
+        <input type="password" name="api_key" placeholder="API anahtarınız" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btnCancel">İptal</button>
+        <button type="submit" class="btn-primary">Oluştur</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Mesaj düzenleme modal -->
+  <dialog id="editDialog">
+    <form class="modal-form" id="editForm">
+      <h3>Mesajı Düzenle</h3>
+      <input type="hidden" name="index" />
+      <div class="form-group">
+        <label>İçerik</label>
+        <textarea name="content" rows="4" required></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btnEditCancel">İptal</button>
+        <button type="submit" class="btn-primary">Güncelle</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Klavye kısayolları modal -->
+  <dialog id="keyboardDialog">
+    <form class="modal-form" id="keyboardForm">
+      <h3>⌨️ Klavye Kısayolları</h3>
+      <div class="shortcuts">
+        <div class="shortcut"><kbd>Enter</kbd> Mesaj gönder</div>
+        <div class="shortcut"><kbd>Shift + Enter</kbd> Yeni satır</div>
+        <div class="shortcut"><kbd>/</kbd> Slash komutları</div>
+        <div class="shortcut"><kbd>Ctrl + K</kbd> Komut paleti</div>
+        <div class="shortcut"><kbd>Ctrl + Shift + F</kbd> Tümünde ara</div>
+        <div class="shortcut"><kbd>Ctrl + N</kbd> Yeni sohbet</div>
+        <div class="shortcut"><kbd>Ctrl + S</kbd> Sohbeti kaydet</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btnKeyboardClose">Kapat</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
